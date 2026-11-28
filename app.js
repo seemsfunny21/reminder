@@ -146,6 +146,25 @@
     }
     $("reminderList").innerHTML=filtered.map(r=>cardHtml(r,now)).join("");
   }
+  // Derive the remaining time from the actual deadline, not from timer ticks.
+  function countdownLabel(target,now) {
+    const seconds=Math.max(0,Math.ceil((target-now)/1000));
+    const hours=Math.floor(seconds/3600);
+    const minutes=Math.floor((seconds%3600)/60);
+    const remainder=seconds%60;
+    return "Απομένουν "+hours+"ω "+String(minutes).padStart(2,"0")+"λ "+String(remainder).padStart(2,"0")+"δ";
+  }
+  function updateCountdowns() {
+    if (document.hidden) return;
+    const now=Date.now();
+    const timers=$("reminderList").querySelectorAll("[data-countdown-until]");
+    for (const timer of timers) {
+      const target=Number(timer.dataset.countdownUntil);
+      if (target<=now) { render(); return; }
+      const label=countdownLabel(target,now);
+      if (timer.textContent!==label) timer.textContent=label;
+    }
+  }
   function cardHtml(r,now) {
     const next=nextOrOverdue(r,now);
     const overdue=r.enabled && !r.completed && r.repeat==="once" && next && next<now;
@@ -165,7 +184,9 @@
       +'<button type="button" class="reminder-summary" data-action="details" data-id="'+actionId+'" aria-expanded="'+open+'" aria-controls="'+detailsId+'">'
       +'<span class="reminder-icon" aria-hidden="true">'+category.icon+'</span>'
       +'<span class="reminder-overview"><strong class="reminder-title">'+escapeHtml(r.title)+'</strong>'
-      +'<small class="reminder-next">'+escapeHtml(when)+'</small></span>'
+      +'<small class="reminder-next">'+escapeHtml(when)+'</small>'
+      +(!muted && next && next>now?'<small class="reminder-next" role="timer" aria-live="off" style="font-variant-numeric:tabular-nums" data-countdown-until="'+next.getTime()+'">'+countdownLabel(next.getTime(),now.getTime())+'</small>':"")
+      +'</span>'
       +'<svg class="reminder-chevron" aria-hidden="true"><use href="#i-arrow"/></svg>'
       +'</button>'
       +'<div class="reminder-details" id="'+detailsId+'"'+(open?"":" hidden") +'>'
@@ -489,6 +510,7 @@ function showInactivePushNotice(key,openSettings,active){
   updatePermissionUI();render();
   setInterval(checkDue,15000);
   setInterval(()=>render(),60000);
+  setInterval(updateCountdowns,1000);
 })();
 function appConfirm(message){return appDialog(message)}
 function appDialog(message,opt={}){
