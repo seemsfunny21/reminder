@@ -401,7 +401,7 @@ function showInactivePushNotice(key,openSettings,active){
     const embedded=window.top!==window.self;
     const supported=!!push?.supported();
     const permitted=supported&&Notification.permission==="granted";
-    $("enableNotifications").textContent=active ? "Δοκιμή Push" : "Ενεργοποίηση";
+    $("enableNotifications").textContent=active ? "Δοκιμή Push" : "Ενεργοποίηση";$("disableNotifications").disabled=!active&&!push?.isPaused()&&!permitted;
     $("notificationTitle").textContent=active ? "✓ Push ενεργό" : "○ Push ανενεργό";
     $("notificationExplanation").textContent=active
       ? "Οι υπενθυμίσεις αποστέλλονται στην ώρα τους ως ειδοποιήσεις, ακόμη και με κλειστή εφαρμογή. Έλεγχος κάθε 1 λεπτό."
@@ -417,9 +417,22 @@ function showInactivePushNotice(key,openSettings,active){
     }
     $("notificationTitle").closest(".notice")?.classList.toggle("is-active",active);
   }
+  let prefsLoaded=false,prefsWorking=false;
+  function showPushCategories(force=false){
+    const root=$("reminderPushPreferences"),push=window.ReminderPush;if(!root||!push||prefsWorking||(!force&&prefsLoaded))return;
+    const head=document.createElement("strong"),status=document.createElement("small"),list=document.createElement("div"),save=document.createElement("button");
+    head.textContent="Τι ειδοποιήσεις θέλεις;";status.textContent="Φόρτωση επιλογών…";status.style.display="block";status.setAttribute("role","status");list.style.cssText="display:grid;gap:6px;margin:8px 0";save.type="button";save.className="button-outline";save.textContent="Αποθήκευση επιλογών";save.style.width="100%";save.disabled=true;
+    const inputs=[["once","Μεμονωμένες υπενθυμίσεις"],["recurring","Επαναλαμβανόμενες υπενθυμίσεις"]].map(([key,title])=>{const row=document.createElement("label"),txt=document.createElement("span"),input=document.createElement("input");row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px;border:1px solid #477fbd55;border-radius:8px;font-size:13px";txt.textContent=title;input.type="checkbox";input.disabled=true;input.style.cssText="width:20px;height:20px;margin:0;flex:0 0 20px;accent-color:#69b7ff";row.append(txt,input);list.append(row);return {key,input};});
+    root.replaceChildren(head,list,save,status);
+    function display(values){const set=new Set(values||[]);for(const {key,input} of inputs){input.checked=!set.has(key);input.disabled=false;}save.disabled=false;}
+    push.preferences().then(r=>{display(r.disabled);prefsLoaded=true;status.textContent="Οι επιλογές ισχύουν για αυτή τη συσκευή.";}).catch(e=>{status.textContent=e.message;});
+    save.onclick=async()=>{if(prefsWorking)return;prefsWorking=true;save.disabled=true;for(const {input} of inputs)input.disabled=true;try{const r=await push.savePreferences(inputs.filter(x=>!x.input.checked).map(x=>x.key));display(r.disabled);status.textContent="✓ Αποθηκεύτηκαν.";}catch(e){status.textContent=e.message;for(const {input} of inputs)input.disabled=false;save.disabled=false;}finally{prefsWorking=false;}};
+  }
+  $("disableNotifications").addEventListener("click",async()=>{const b=$("disableNotifications");b.disabled=true;try{await window.ReminderPush.disable();toast("Οι ειδοποιήσεις απενεργοποιήθηκαν.");}catch(e){toast(e.message);}finally{updatePermissionUI();}});
+  document.querySelector(".list-settings")?.addEventListener("toggle",e=>{if(e.currentTarget.open)showPushCategories();});
   window.addEventListener("reminderpushstate",event=>{
     updatePermissionUI();
-    if(event.detail?.active)document.getElementById("startup-push-notice")?.remove();
+    if(event.detail?.active){document.getElementById("startup-push-notice")?.remove();if(document.querySelector(".list-settings")?.open)showPushCategories();}
     if(event.detail?.message && !event.detail.active) console.warn("Reminder Push:",event.detail.message);
   });
   $("enableNotifications").addEventListener("click",async()=>{
@@ -431,7 +444,7 @@ function showInactivePushNotice(key,openSettings,active){
     try {
       if(wasActive) await window.ReminderPush.test();
       else await window.ReminderPush.enable(reminders);
-      toast(wasActive ? "Η δοκιμή στάλθηκε." : "Το Push ενεργοποιήθηκε.");
+      toast(wasActive ? "Η δοκιμή στάλθηκε." : "Το Push ενεργοποιήθηκε.");if(!wasActive)showPushCategories(true);
     } catch(error) {
       console.error("Remote push failed",error);
       toast(error?.message || "Η ενεργοποίηση Push απέτυχε.");
@@ -443,14 +456,14 @@ function showInactivePushNotice(key,openSettings,active){
 
   let checking=false;
   async function checkDue() {
-    if (checking || window.ReminderPush?.isActive() || !("Notification" in window) || Notification.permission!=="granted" || !("serviceWorker" in navigator)) return;
+    if (checking || window.ReminderPush?.isPaused() || window.ReminderPush?.isActive() || !("Notification" in window) || Notification.permission!=="granted" || !("serviceWorker" in navigator)) return;
     checking=true;
     try {
       const now=Date.now();
       const day=new Date();
       const yesterday=new Date(day.getFullYear(),day.getMonth(),day.getDate()-1);
       for(const r of reminders) {
-        if (!r.enabled || r.completed) continue;
+        if (!r.enabled || r.completed || window.ReminderPush?.allows(r)===false) continue;
         const dates=[occurrenceOn(r,yesterday),occurrenceOn(r,day)].filter(Boolean);
         for(const when of dates) {
           const target=when.getTime();
