@@ -401,7 +401,7 @@ function showInactivePushNotice(key,openSettings,active){
     const embedded=window.top!==window.self;
     const supported=!!push?.supported();
     const permitted=supported&&Notification.permission==="granted";
-    $("enableNotifications").textContent=active ? "Δοκιμή Push" : "Ενεργοποίηση";$("disableNotifications").disabled=!active&&!push?.isPaused()&&!permitted;
+    $("enableNotifications").textContent=active ? "Δοκιμή Push" : "Ενεργοποίηση";$("disableNotifications").disabled=!!push?.isPaused()||(!active&&!permitted);
     $("notificationTitle").textContent=active ? "✓ Push ενεργό" : "○ Push ανενεργό";
     $("notificationExplanation").textContent=active
       ? "Οι υπενθυμίσεις αποστέλλονται στην ώρα τους ως ειδοποιήσεις, ακόμη και με κλειστή εφαρμογή. Έλεγχος κάθε 1 λεπτό."
