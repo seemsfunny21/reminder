@@ -4,6 +4,11 @@
   const API = "https://zrbmsziipzabnniqcpav.supabase.co/functions/v1/reminder-push";
   const KEY = "reminder.push.device.v1";
   let active = false;
+  const PAUSED="reminder.push.paused.v1",PREFS="reminder.push.categories.v1";
+  let paused=false,disabled=[];
+  try{paused=localStorage.getItem(PAUSED)==="1";const x=JSON.parse(localStorage.getItem(PREFS)||"[]");if(Array.isArray(x))disabled=x.filter(k=>["once","recurring"].includes(k));}catch{}
+  function setPaused(v){paused=v;try{localStorage.setItem(PAUSED,v?"1":"0")}catch{}}
+  function setPrefs(v){disabled=Array.isArray(v)?v.filter(k=>["once","recurring"].includes(k)):[];try{localStorage.setItem(PREFS,JSON.stringify(disabled))}catch{}}
   let timer = null;
   let loadItems = () => [];
   let configPromise = null;
@@ -61,6 +66,7 @@
     return configPromise;
   }
   async function sync(items, force=false) {
+    if(paused&&!force)return false;
     if(!supported() || Notification.permission!=="granted")return false;
     const reg=await navigator.serviceWorker.ready;
     const sub=await reg.pushManager.getSubscription();
@@ -86,7 +92,7 @@
     catch(error){active=false;tellState(error.message);throw error;}
   }
   function changed(items) {
-    if(!getCredentials() || Notification.permission!=="granted")return;
+    if(paused||!getCredentials() || Notification.permission!=="granted")return;
     clearTimeout(timer);
     const copy=JSON.parse(JSON.stringify(items));
     timer=setTimeout(()=>sync(copy).catch(err=>console.warn("Push sync failed",err)),450);
@@ -96,7 +102,7 @@
     if(!supported()){tellState("Η συσκευή ή ο browser δεν υποστηρίζει Web Push.");return;}
     // Preload VAPID public key without requesting permission.
     config().catch(error=>console.warn("Push config unavailable",error));
-    if(getCredentials() && Notification.permission==="granted") {
+    if(!paused&&getCredentials() && Notification.permission==="granted") {
       try{await sync(loadItems());}catch(error){console.warn("Push reconnect:",error);}
     }
   }
@@ -113,7 +119,7 @@
       userVisibleOnly:true,
       applicationServerKey:decode64(vapid.vapidPublicKey)
     });
-    await sync(items,true);
+    await sync(items,true);setPaused(false);
     return await test();
   }
   async function test() {
@@ -121,5 +127,16 @@
     if(!active || !cred)throw new Error("Ενεργοποίησε πρώτα το Push.");
     return await request("test",cred);
   }
-  window.ReminderPush={init,enable,test,changed,isActive:()=>active,supported};
+  async function preferences(){const cred=getCredentials();if(!cred)throw Error("Ενεργοποίησε πρώτα τις ειδοποιήσεις.");const r=await request("preferences",cred);setPrefs(r.disabled);return r;}
+  async function savePreferences(values){const cred=getCredentials();if(!cred)throw Error("Ενεργοποίησε πρώτα τις ειδοποιήσεις.");const r=await request("set_preferences",{...cred,disabled:values});setPrefs(r.disabled);return r;}
+  async function disable(){
+    clearTimeout(timer);
+    const cred=getCredentials();await (syncPromise||Promise.resolve()).catch(()=>{});
+    if(cred)await request("disable",cred);
+    setPaused(true);active=false;
+    const reg=await navigator.serviceWorker.getRegistration(new URL("./",location.href).href);
+    const sub=await reg?.pushManager.getSubscription();if(sub)await sub.unsubscribe();
+    tellState("Οι ειδοποιήσεις απενεργοποιήθηκαν.");
+  }
+  window.ReminderPush={init,enable,test,disable,changed,preferences,savePreferences,isPaused:()=>paused,allows:r=>!disabled.includes(r.repeat==="once"?"once":"recurring"),isActive:()=>active,supported};
 })();
