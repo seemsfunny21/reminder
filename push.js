@@ -130,10 +130,10 @@
   async function preferences(){const cred=getCredentials();if(!cred)throw Error("Ενεργοποίησε πρώτα τις ειδοποιήσεις.");const r=await request("preferences",cred);setPrefs(r.disabled);return r;}
   async function savePreferences(values){const cred=getCredentials();if(!cred)throw Error("Ενεργοποίησε πρώτα τις ειδοποιήσεις.");const r=await request("set_preferences",{...cred,disabled:values});setPrefs(r.disabled);return r;}
   async function disable(){
-    clearTimeout(timer);
-    const cred=getCredentials();await (syncPromise||Promise.resolve()).catch(()=>{});
-    if(cred)await request("disable",cred);
-    setPaused(true);active=false;
+    const wasPaused=paused;setPaused(true);clearTimeout(timer);
+    const cred=getCredentials();
+    try{await (syncPromise||Promise.resolve()).catch(()=>{});if(cred)await request("disable",cred);}catch(e){setPaused(wasPaused);throw e;}
+    active=false;
     const reg=await navigator.serviceWorker.getRegistration(new URL("./",location.href).href);
     const sub=await reg?.pushManager.getSubscription();if(sub)await sub.unsubscribe();
     tellState("Οι ειδοποιήσεις απενεργοποιήθηκαν.");
