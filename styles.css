@@ -6,3 +6,6 @@
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
 @media(max-width:760px){.reminder-card{flex-wrap:wrap;align-items:flex-start}.reminder-content{flex:1 1 calc(100% - 55px)}.reminder-actions{width:100%;justify-content:flex-end;margin-left:0;border-top:1px solid #223957;padding-top:10px}.state-tag{margin-right:auto}}
+
+/* Center-first typography. Existing explicit left/right rules remain for readable tables, long instructions and icon-led rows. */
+body { text-align: center; }
