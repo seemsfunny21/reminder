@@ -1,5 +1,5 @@
-const CACHE_NAME = "reminder-pwa-countdown-20261128";
-const APP_SHELL = ["./","./index.html","./styles.css","./premium.css?v=4","./midnight.css?v=2","./split-40-60.css?v=8","./push.js?v=push-preferences-safe-20261128","./app.js?v=countdown-20261128","./manifest.webmanifest","./icon.svg","./hero-banner.webp"];
+const CACHE_NAME = "reminder-pwa-centered-text-20261204";
+const APP_SHELL = ["./","./index.html","./styles.css?v=center-20261204","./premium.css?v=4","./midnight.css?v=2","./split-40-60.css?v=8","./push.js?v=push-preferences-safe-20261128","./app.js?v=countdown-20261128","./manifest.webmanifest","./icon.svg","./hero-banner.webp"];
 self.addEventListener("install",event=>{
   event.waitUntil(caches.open(CACHE_NAME).then(cache=>cache.addAll(APP_SHELL)).then(()=>self.skipWaiting()));
 });
